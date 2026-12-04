@@ -651,7 +651,19 @@ fn chat_tool_call_to_responses(value: &Value, pointer: &str) -> Result<Value, Un
             "tool arguments must contain valid JSON",
         ));
     }
-    Ok(
-        serde_json::json!({"type":"function_call", "call_id":call_id, "name":name, "arguments":arguments}),
-    )
+    // agnes 等上游的 Responses 实现要求 function_call item 必须带 `id` 字段，
+    // 否则 untagged enum ResponseInput 反序列化失败（400 json_parse_error）。
+    // 命名规则与 identity.rs 的 normalize_responses_input_items 保持一致：
+    // `call_xxx` → `fc_xxx`，其余前缀直接加 `fc_`。
+    let id = match call_id.strip_prefix("call_") {
+        Some(rest) if !rest.is_empty() => format!("fc_{rest}"),
+        _ => format!("fc_{call_id}"),
+    };
+    Ok(serde_json::json!({
+        "type":"function_call",
+        "id":id,
+        "call_id":call_id,
+        "name":name,
+        "arguments":arguments
+    }))
 }
