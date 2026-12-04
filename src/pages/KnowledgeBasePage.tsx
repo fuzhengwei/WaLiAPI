@@ -80,6 +80,7 @@ import {
   Network,
   Edit3,
   AlertTriangle,
+  AlertCircle,
   Save,
   Inbox,
 Play,
@@ -1315,6 +1316,7 @@ function SourcesTab({ kb, onRefresh }: { kb: KnowledgeBase; onRefresh: () => voi
   const [sources, setSources] = useState<KbSource[]>([]);
   const [loading, setLoading] = useState(false);
   const [showImport, setShowImport] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   const [progressMap, setProgressMap] = useState<Record<string, { progress: number; detail: string }>>({});
   const [sourceDeleteTarget, setSourceDeleteTarget] = useState<{ message: string; run: () => void } | null>(null);
 
@@ -1380,7 +1382,7 @@ function SourcesTab({ kb, onRefresh }: { kb: KnowledgeBase; onRefresh: () => voi
           await fetchSources();
           onRefresh();
         } catch (e) {
-          alert(`删除失败: ${e}`);
+          setError(`删除失败: ${e}`);
         }
       },
     });
@@ -1388,6 +1390,13 @@ function SourcesTab({ kb, onRefresh }: { kb: KnowledgeBase; onRefresh: () => voi
 
   return (
     <div className="space-y-4">
+      {error && (
+        <div className="flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+          <AlertCircle size={16} className="mt-0.5 shrink-0" />
+          <span className="flex-1">{error}</span>
+          <button onClick={() => setError(null)} className="text-red-400 hover:text-red-600">✕</button>
+        </div>
+      )}
       <div className="flex justify-end">
         <button onClick={() => setShowImport(true)} className="action-primary">
           <Plus size={16} />
@@ -1764,6 +1773,7 @@ function IndexTab({ kb }: { kb: KnowledgeBase }) {
   const [building, setBuilding] = useState(false);
   const [buildMsg, setBuildMsg] = useState("");
   const [buildProgress, setBuildProgress] = useState(0);
+  const [error, setError] = useState<string | null>(null);
   const [indexDeleteTarget, setIndexDeleteTarget] = useState<{ run: () => void } | null>(null);
 
   const fetchIndex = useCallback(async () => {
@@ -1828,7 +1838,7 @@ function IndexTab({ kb }: { kb: KnowledgeBase }) {
     } catch (e) {
       setBuilding(false);
       setBuildMsg("");
-      alert(`构建失败: ${e}`);
+      setError(`构建失败: ${e}`);
     }
   };
 
@@ -1839,7 +1849,7 @@ function IndexTab({ kb }: { kb: KnowledgeBase }) {
           await kbApi.dropIndex(kb.id);
           await fetchIndex();
         } catch (e) {
-          alert(`删除失败: ${e}`);
+          setError(`删除失败: ${e}`);
         }
       },
     });
@@ -1854,8 +1864,16 @@ function IndexTab({ kb }: { kb: KnowledgeBase }) {
   }
 
   return (
-    <div className="grid gap-4 lg:grid-cols-2">
-      {/* Index status */}
+    <div className="space-y-4">
+      {error && (
+        <div className="flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+          <AlertCircle size={16} className="mt-0.5 shrink-0" />
+          <span className="flex-1">{error}</span>
+          <button onClick={() => setError(null)} className="text-red-400 hover:text-red-600">✕</button>
+        </div>
+      )}
+      <div className="grid gap-4 lg:grid-cols-2">
+        {/* Index status */}
       <div className="surface data-card rounded-2xl">
         <div className="mb-4 flex items-center gap-2">
           <Database size={18} className="text-slate-700" />
@@ -1952,6 +1970,7 @@ function IndexTab({ kb }: { kb: KnowledgeBase }) {
           onConfirm={() => { indexDeleteTarget.run(); setIndexDeleteTarget(null); }}
         />
       )}
+      </div>
     </div>
   );
 }
@@ -1963,6 +1982,7 @@ function DocumentsTab({ kb, onRefresh }: { kb: KnowledgeBase; onRefresh: () => v
   const [loading, setLoading] = useState(false);
   const [uploadingCount, setUploadingCount] = useState(0);
   const [uploadTotal, setUploadTotal] = useState(0);
+  const [error, setError] = useState<string | null>(null);
   const [errorNotices, setErrorNotices] = useState<{ doc_id: string; filename: string; error: string }[]>([]);
   const [progressMap, setProgressMap] = useState<Record<string, { stage: string; progress: number; detail: string }>>({});
   const [docDeleteTarget, setDocDeleteTarget] = useState<{ message: string; run: () => void } | null>(null);
@@ -2030,7 +2050,7 @@ function DocumentsTab({ kb, onRefresh }: { kb: KnowledgeBase; onRefresh: () => v
         try {
           await kbApi.uploadDocumentFromPath(kb.id, p);
         } catch (e) {
-          alert(`上传失败: ${e}`);
+          setError(`上传失败: ${e}`);
         }
         setUploadingCount((prev) => prev + 1);
       }
@@ -2097,7 +2117,7 @@ function DocumentsTab({ kb, onRefresh }: { kb: KnowledgeBase; onRefresh: () => v
         });
       } catch (e) {
         console.error(`Upload failed for ${file.name}:`, e);
-        alert(`上传失败 ${file.name}: ${e}`);
+        setError(`上传失败 ${file.name}: ${e}`);
       }
       setUploadingCount(prev => prev + 1);
     }
@@ -2116,7 +2136,7 @@ function DocumentsTab({ kb, onRefresh }: { kb: KnowledgeBase; onRefresh: () => v
           await fetchDocs();
           onRefresh();
         } catch (e) {
-          alert(`删除失败: ${e}`);
+          setError(`删除失败: ${e}`);
         }
       },
     });
@@ -2127,12 +2147,19 @@ function DocumentsTab({ kb, onRefresh }: { kb: KnowledgeBase; onRefresh: () => v
       await kbApi.reindexDocument(docId);
       await fetchDocs();
     } catch (e) {
-      alert(`重新索引失败: ${e}`);
+      setError(`重新索引失败: ${e}`);
     }
   };
 
   return (
     <div className="space-y-4">
+      {error && (
+        <div className="flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+          <AlertCircle size={16} className="mt-0.5 shrink-0" />
+          <span className="flex-1">{error}</span>
+          <button onClick={() => setError(null)} className="text-red-400 hover:text-red-600">✕</button>
+        </div>
+      )}
       {/* Upload zone */}
       <label
         className="flex cursor-pointer items-center justify-center rounded-2xl border-2 border-dashed border-slate-300 bg-white px-6 py-8 transition-colors hover:border-blue-400 hover:bg-blue-50/30"
@@ -2962,6 +2989,7 @@ function SettingsTab({ kb, onUpdated }: { kb: KnowledgeBase; onUpdated: (kb: Kno
   const [includedFiles, setIncludedFiles] = useState(kb.included_files || "");
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   const [showChannelPicker, setShowChannelPicker] = useState(false);
   const [ocrModel, setOcrModel] = useState(kb.ocr_model || "");
   const [reasoningEffort, setReasoningEffort] = useState(kb.reasoning_effort || "");
@@ -3021,7 +3049,7 @@ function SettingsTab({ kb, onUpdated }: { kb: KnowledgeBase; onUpdated: (kb: Kno
       setSaved(true);
       setTimeout(() => setSaved(false), 2000);
     } catch (e) {
-      alert(`保存失败: ${e}`);
+      setError(`保存失败: ${e}`);
     } finally {
       setSaving(false);
     }
@@ -3029,6 +3057,19 @@ function SettingsTab({ kb, onUpdated }: { kb: KnowledgeBase; onUpdated: (kb: Kno
 
   return (
     <div className="grid gap-4 lg:grid-cols-2">
+      {error && (
+        <div className="flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700 lg:col-span-2">
+          <AlertCircle size={16} className="mt-0.5 shrink-0" />
+          <span className="flex-1">{error}</span>
+          <button onClick={() => setError(null)} className="text-red-400 hover:text-red-600">✕</button>
+        </div>
+      )}
+      {saved && (
+        <div className="flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-700 lg:col-span-2">
+          <Check size={16} className="shrink-0" />
+          保存成功
+        </div>
+      )}
       {/* Basic */}
       <div className="surface data-card rounded-2xl">
         <h3 className="mb-4 text-sm font-semibold text-slate-900">基本信息</h3>

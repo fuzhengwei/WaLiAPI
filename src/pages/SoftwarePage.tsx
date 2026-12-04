@@ -212,6 +212,8 @@ export function SoftwareSection() {
   const [editor, setEditor] = useState<EditorState | null>(null);
   const [error, setError] = useState<string>("");
   const [busy, setBusy] = useState(false);
+  // Tauri WebView 不弹原生 window.confirm，删除实例需自绘弹窗二次确认
+  const [deleteTarget, setDeleteTarget] = useState<SoftwareInstance | null>(null);
   const [expandedTools, setExpandedTools] = useState<number | null>(null);
   const [toolPreviews, setToolPreviews] = useState<Record<number, SoftwareToolPreview[]>>({});
 
@@ -368,8 +370,15 @@ export function SoftwareSection() {
     }
   };
 
-  const remove = async (inst: SoftwareInstance) => {
-    if (!window.confirm(`删除软件实例「${inst.name}」？其 MCP 工具将立即下线。`)) return;
+  const remove = (inst: SoftwareInstance) => {
+    // Tauri WebView 不弹原生 window.confirm，自绘弹窗二次确认
+    setDeleteTarget(inst);
+  };
+
+  const doRemove = async () => {
+    if (!deleteTarget) return;
+    const inst = deleteTarget;
+    setDeleteTarget(null);
     await softwareApi.delete(inst.id).catch((e) => setError(String(e)));
     await reload();
   };
@@ -1324,6 +1333,14 @@ export function SoftwareSection() {
           </div>
         </div>
       )}
+
+      {deleteTarget && (
+        <DeleteInstanceConfirmDialog
+          instance={deleteTarget}
+          onCancel={() => setDeleteTarget(null)}
+          onConfirm={() => void doRemove()}
+        />
+      )}
     </div>
   );
 }
@@ -1351,4 +1368,67 @@ function defaultLaunchConfig(name: string, path: string): Record<string, unknown
       { tool: "launch", description: `启动 ${name}`, program: "xdg-open", args: [path], risk: "read_only", timeout_secs: 15 },
     ],
   };
+}
+
+/**
+ * 删除软件实例二次确认弹窗。
+ * Tauri WebView 不弹原生 window.confirm，删除会立即下线其 MCP 工具，
+ * 必须自绘弹窗二次确认。
+ */
+function DeleteInstanceConfirmDialog({
+  instance,
+  onCancel,
+  onConfirm,
+}: {
+  instance: SoftwareInstance;
+  onCancel: () => void;
+  onConfirm: () => void;
+}) {
+  useEffect(() => {
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.body.style.overflow = prev;
+    };
+  }, []);
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm"
+      onClick={onCancel}
+    >
+      <div
+        className="surface w-full max-w-sm rounded-[28px] p-6"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="flex items-center gap-3">
+          <div className="rounded-2xl border border-red-200 bg-red-50 p-2.5">
+            <Trash2 className="h-5 w-5 text-red-600" />
+          </div>
+          <div>
+            <h3 className="text-base font-semibold">删除软件实例</h3>
+            <p className="text-sm text-muted-foreground">此操作不可撤销</p>
+          </div>
+        </div>
+        <div className="mt-4 rounded-2xl border border-border bg-background/50 px-4 py-3 text-sm">
+          <div className="text-muted-foreground">实例名称</div>
+          <div className="mt-1 font-medium">{instance.name}</div>
+          <p className="mt-2 text-xs text-muted-foreground">
+            删除后，该实例的 MCP 工具将立即下线。
+          </p>
+        </div>
+        <div className="mt-5 flex justify-end gap-2">
+          <button onClick={onCancel} className="action-secondary">
+            取消
+          </button>
+          <button
+            onClick={onConfirm}
+            className="inline-flex items-center gap-2 rounded-2xl bg-red-600 px-4 py-2.5 text-sm font-medium text-white transition-colors hover:bg-red-700"
+          >
+            确认删除
+          </button>
+        </div>
+      </div>
+    </div>
+  );
 }
