@@ -821,9 +821,11 @@ export function SettingsPage() {
                   onClick={async () => {
                     try {
                       const n = await semanticCacheApi.clear();
-                      window.alert(`已清空 ${n} 条缓存`);
+                      setMessage(`已清空 ${n} 条缓存`);
+                      setTimeout(() => setMessage(null), 2500);
                     } catch (e) {
-                      window.alert(`清空失败：${e}`);
+                      setMessage(`清空失败：${e}`);
+                      setTimeout(() => setMessage(null), 3000);
                     }
                   }}
                   className="rounded-full border border-border px-4 py-2 text-sm font-medium hover:bg-white/5"

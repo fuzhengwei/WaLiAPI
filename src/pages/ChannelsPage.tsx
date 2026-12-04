@@ -44,6 +44,8 @@ export function ChannelsPage() {
   const [showImport, setShowImport] = useState(false);
   const [showImportMenu, setShowImportMenu] = useState(false);
   const [exporting, setExporting] = useState(false);
+  // Tauri WebView 不弹原生 confirm，导出含明文密钥需自绘弹窗二次确认
+  const [showExportConfirm, setShowExportConfirm] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<Channel | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [loadError, setLoadError] = useState(false);
@@ -87,10 +89,14 @@ export function ChannelsPage() {
     return () => document.removeEventListener("mousedown", handler);
   }, []);
 
-  const handleExport = async () => {
+  const handleExport = () => {
     // 导出内容包含全部渠道的明文 API 密钥（GAP-05）：误点即把密钥落盘到
-    // 下载目录，先确认再执行。
-    if (!confirm("导出的 JSON 包含所有渠道的明文 API 密钥，请妥善保管。确定导出？")) return;
+    // 下载目录，先自绘弹窗二次确认（Tauri WebView 不弹原生 confirm）。
+    setShowExportConfirm(true);
+  };
+
+  const doExport = async () => {
+    setShowExportConfirm(false);
     setExporting(true);
     try {
       const content = await importExportApi.exportChannels();
@@ -103,6 +109,7 @@ export function ChannelsPage() {
       }
     } catch (e) {
       console.error("Export failed:", e);
+      setActionError(`导出失败: ${String(e)}`);
     }
     setExporting(false);
   };
@@ -758,6 +765,14 @@ export function ChannelsPage() {
         onConfirm={handleDelete}
         deleting={deleting}
       />
+
+      {showExportConfirm && (
+        <ExportConfirmDialog
+          onCancel={() => setShowExportConfirm(false)}
+          onConfirm={() => void doExport()}
+          exporting={exporting}
+        />
+      )}
     </div>
   );
 }
@@ -805,6 +820,73 @@ function DeleteConfirmDialog({
             className="inline-flex items-center gap-2 rounded-2xl bg-red-600 px-4 py-2.5 text-sm font-medium text-white transition-colors hover:bg-red-700 disabled:opacity-50"
           >
             {deleting ? "删除中..." : "确认删除"}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * 导出渠道二次确认弹窗。
+ * Tauri WebView 不弹原生 window.confirm，导出 JSON 含全部渠道明文 API 密钥，
+ * 必须自绘弹窗二次确认，避免误点把密钥落盘到下载目录。
+ */
+function ExportConfirmDialog({
+  onCancel,
+  onConfirm,
+  exporting,
+}: {
+  onCancel: () => void;
+  onConfirm: () => void;
+  exporting: boolean;
+}) {
+  useEffect(() => {
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.body.style.overflow = prev;
+    };
+  }, []);
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm"
+      onClick={onCancel}
+    >
+      <div
+        className="surface w-full max-w-sm rounded-[28px] p-6"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="flex items-center gap-3">
+          <div className="rounded-2xl border border-amber-200 bg-amber-50 p-2.5">
+            <Download className="h-5 w-5 text-amber-600" />
+          </div>
+          <div>
+            <h3 className="text-base font-semibold">确认导出渠道</h3>
+            <p className="text-sm text-muted-foreground">导出前请仔细阅读</p>
+          </div>
+        </div>
+        <div className="mt-4 rounded-2xl border border-amber-200/60 bg-amber-50/50 px-4 py-3 text-sm text-amber-900">
+          导出的 JSON 包含<strong>所有渠道的明文 API 密钥</strong>，请妥善保管，
+          避免泄露到不安全的位置。确定要导出吗？
+        </div>
+        <div className="mt-5 flex justify-end gap-2">
+          <button onClick={onCancel} disabled={exporting} className="action-secondary">
+            取消
+          </button>
+          <button
+            onClick={onConfirm}
+            disabled={exporting}
+            className="inline-flex items-center gap-2 rounded-2xl bg-amber-600 px-4 py-2.5 text-sm font-medium text-white transition-colors hover:bg-amber-700 disabled:opacity-50"
+          >
+            {exporting ? (
+              <>
+                <Loader2 size={14} className="animate-spin" /> 导出中...
+              </>
+            ) : (
+              "确认导出"
+            )}
           </button>
         </div>
       </div>
