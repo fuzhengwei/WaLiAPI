@@ -203,7 +203,13 @@ fn message_input(msg: &Value, p: &str) -> Result<Vec<Value>, UnsupportedFeatures
                 let id=required(b,"id",&bp)?; let name=required(b,"name",&bp)?;
                 let input=b.get("input").ok_or_else(||bad(FeatureKind::MissingToolField,format!("{bp}/input"),"tool input is required"))?;
                 if !input.is_object(){return Err(bad(FeatureKind::InvalidToolArguments,format!("{bp}/input"),"tool input must be an object"))}
-                out.push(serde_json::json!({"type":"function_call","call_id":id,"name":name,"arguments":serde_json::to_string(input).map_err(|_|bad(FeatureKind::InvalidToolArguments,format!("{bp}/input"),"tool input cannot be serialized"))?}));
+                // agnes 等上游要求 function_call 带 `id`，命名规则同 Chat→Responses：
+                // `call_xxx` → `fc_xxx`，其余直接加 `fc_` 前缀。
+                let fc_id = match id.strip_prefix("call_") {
+                    Some(rest) if !rest.is_empty() => format!("fc_{rest}"),
+                    _ => format!("fc_{id}"),
+                };
+                out.push(serde_json::json!({"type":"function_call","id":fc_id,"call_id":id,"name":name,"arguments":serde_json::to_string(input).map_err(|_|bad(FeatureKind::InvalidToolArguments,format!("{bp}/input"),"tool input cannot be serialized"))?}));
             }
             Some("tool_result") if role == "user" => {
                 let id=required(b,"tool_use_id",&bp)?;
