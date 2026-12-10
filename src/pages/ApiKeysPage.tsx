@@ -67,6 +67,7 @@ export function ApiKeysPage() {
   const [copied, setCopied] = useState<string | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<ApiKey | null>(null);
   const [deleting, setDeleting] = useState(false);
+  const [actionError, setActionError] = useState<string | null>(null);
 
   const load = async () => {
     const [ks, st] = await Promise.all([
@@ -94,7 +95,7 @@ export function ApiKeysPage() {
       setDeleteTarget(null);
       load();
     } catch (e) {
-      alert(`删除失败: ${e}`);
+      setActionError(`删除失败: ${e}`);
     } finally {
       setDeleting(false);
     }
@@ -119,6 +120,12 @@ export function ApiKeysPage() {
 
   return (
     <div className="page-shell space-y-6">
+      {actionError && (
+        <div className="flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+          <span className="flex-1">{actionError}</span>
+          <button onClick={() => setActionError(null)} className="text-red-400 hover:text-red-600">✕</button>
+        </div>
+      )}
       <div className="page-header">
         <div>
           <h1 className="page-title">密钥管理</h1>
