@@ -1,5 +1,6 @@
+use serde_json::Value;
 use crate::protocol::legacy::responses_decode::convert_responses_input_to_messages;
-use crate::protocol::legacy::responses_to_openai;
+use crate::protocol::legacy::{openai_to_responses, responses_to_openai};
 
 #[test]
 fn responses_input_reasoning_item_becomes_assistant_reasoning_content() {
@@ -559,4 +560,87 @@ fn responses_to_openai_accepts_text_control() {
     });
     let converted = responses_to_openai(&verbosity_only).unwrap();
     assert!(converted.get("response_format").is_none());
+}
+
+#[test]
+fn chat_response_reasoning_content_becomes_reasoning_item() {
+    let chat = serde_json::json!({
+        "choices": [{
+            "finish_reason": "stop",
+            "message": {"role": "assistant", "content": "Hi", "reasoning_content": "think"}
+        }]
+    });
+    let resp = openai_to_responses(&chat, "m");
+    assert_eq!(resp["output"][0]["type"], "reasoning");
+    assert_eq!(resp["output"][0]["summary"][0]["text"], "think");
+    assert_eq!(resp["output"][1]["content"][0]["text"], "Hi");
+    assert_eq!(resp["status"], "completed");
+    assert!(resp["incomplete_details"].is_null());
+
+    // Passing the output back as input must restore reasoning_content once.
+    let messages = convert_responses_input_to_messages(&resp["output"]);
+    assert_eq!(messages[0]["reasoning_content"], "think");
+}
+
+#[test]
+fn chat_response_reasoning_only_still_has_message_item() {
+    let chat = serde_json::json!({
+        "choices": [{
+            "finish_reason": "length",
+            "message": {"role": "assistant", "content": "", "reasoning_content": "think"}
+        }]
+    });
+    let resp = openai_to_responses(&chat, "m");
+    assert_eq!(resp["output"].as_array().unwrap().len(), 2);
+    assert_eq!(resp["output"][1]["type"], "message");
+}
+
+#[test]
+fn chat_response_truncated_or_filtered_is_incomplete() {
+    let cases = [
+        ("length", "max_output_tokens"),
+        ("content_filter", "content_filter"),
+    ];
+    for (finish, reason) in cases {
+        let chat = serde_json::json!({
+            "choices": [{
+                "finish_reason": finish,
+                "message": {"role": "assistant", "content": "partial"}
+            }]
+        });
+        let resp = openai_to_responses(&chat, "m");
+        assert_eq!(resp["status"], "incomplete");
+        assert_eq!(resp["incomplete_details"]["reason"], reason);
+        assert_eq!(resp["output"][0]["status"], "incomplete");
+    }
+}
+
+#[test]
+fn chat_response_reasoning_survives_a_tool_call_round_trip() {
+    let chat = serde_json::json!({
+        "choices": [{
+            "finish_reason": "tool_calls",
+            "message": {
+                "role": "assistant",
+                "content": "",
+                "reasoning_content": "need weather",
+                "tool_calls": [{
+                    "id": "call_1",
+                    "type": "function",
+                    "function": {"name": "get_weather", "arguments": "{}"}
+                }]
+            }
+        }]
+    });
+    let resp = openai_to_responses(&chat, "m");
+    let mut input = resp["output"].as_array().unwrap().clone();
+    assert_eq!(input.len(), 2);
+    input.push(serde_json::json!({
+        "type": "function_call_output", "call_id": "call_1", "output": "sunny"
+    }));
+
+    let messages = convert_responses_input_to_messages(&Value::Array(input));
+    assert_eq!(messages[0]["reasoning_content"], "need weather");
+    assert_eq!(messages[0]["tool_calls"][0]["id"], "call_1");
+    assert_eq!(messages[1]["role"], "tool");
 }
