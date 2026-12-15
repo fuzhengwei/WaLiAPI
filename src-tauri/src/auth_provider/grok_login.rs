@@ -34,12 +34,12 @@ pub const GROK_DEFAULT_POLL_INTERVAL: u64 = 5;
 pub const GROK_TOKEN_AUTH_HEADER: &str = "x-xai-token-auth";
 pub const GROK_TOKEN_AUTH_VALUE: &str = "xai-grok-cli";
 pub const GROK_CLIENT_VERSION_HEADER: &str = "x-grok-client-version";
-pub const GROK_CLIENT_VERSION: &str = "0.2.120";
+pub const GROK_CLIENT_VERSION: &str = "1.0.112";
 pub const GROK_CLIENT_IDENTIFIER_HEADER: &str = "x-grok-client-identifier";
 pub const GROK_CLIENT_IDENTIFIER: &str = "grok-shell";
 pub const GROK_AUTHENTICATE_RESPONSE_HEADER: &str = "x-authenticateresponse";
 pub const GROK_AUTHENTICATE_RESPONSE_VALUE: &str = "authenticate-response";
-pub const GROK_USER_AGENT: &str = "xai-grok-workspace/0.2.120";
+pub const GROK_USER_AGENT: &str = "xai-grok-workspace/1.0.112";
 
 /// Server-side device authorization response (RFC 8628 §3.2).
 #[derive(Deserialize)]
