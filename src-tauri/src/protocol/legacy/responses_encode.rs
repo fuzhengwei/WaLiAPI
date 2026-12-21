@@ -19,6 +19,19 @@ pub fn openai_to_responses(openai_resp: &Value, model: &str) -> Value {
         .and_then(|f| f.as_str())
         .unwrap_or("stop");
 
+    // Responses has no `finish_reason`: a truncated or filtered answer is
+    // reported as `status: "incomplete"` plus `incomplete_details.reason`.
+    let incomplete_reason = match finish_reason {
+        "length" => Some("max_output_tokens"),
+        "content_filter" => Some("content_filter"),
+        _ => None,
+    };
+    let status = if incomplete_reason.is_some() {
+        "incomplete"
+    } else {
+        "completed"
+    };
+
     let prompt_tokens = openai_resp
         .get("usage")
         .and_then(|u| u.get("prompt_tokens"))
@@ -30,8 +43,27 @@ pub fn openai_to_responses(openai_resp: &Value, model: &str) -> Value {
         .and_then(|t| t.as_u64())
         .unwrap_or(0);
 
-    // Build output array: message + function_call items
+    // Build output array: reasoning + function_call + message items
     let mut output = Vec::new();
+
+    // Chat-compatible thinking models return `reasoning_content` next to
+    // `content`. Same item shape as the streaming path, summary only: the
+    // request decoder concatenates summary and content text on the way back.
+    let reasoning = message
+        .and_then(|m| m.get("reasoning_content"))
+        .and_then(Value::as_str)
+        .filter(|r| !r.is_empty());
+    if let Some(reasoning) = reasoning {
+        output.push(serde_json::json!({
+            "id": format!("rs_{}", uuid::Uuid::new_v4().simple()),
+            "type": "reasoning",
+            "status": status,
+            "summary": [{
+                "type": "summary_text",
+                "text": reasoning
+            }]
+        }));
+    }
 
     // Add function_call outputs for tool_calls
     if let Some(tool_calls) = message
@@ -56,13 +88,14 @@ pub fn openai_to_responses(openai_resp: &Value, model: &str) -> Value {
                 "call_id": call_id,
                 "name": name,
                 "arguments": arguments,
-                "status": "completed"
+                "status": status
             }));
         }
     }
 
-    // Add text message output (always include, even if empty when tool_calls present)
-    if !content.is_empty() || output.is_empty() {
+    // Add text message output (skipped only when empty and tool calls are present)
+    let has_tool_calls = output.iter().any(|item| item["type"] == "function_call");
+    if !content.is_empty() || !has_tool_calls {
         output.push(serde_json::json!({
             "id": format!("msg_{}", uuid::Uuid::new_v4().simple()),
             "type": "message",
@@ -71,7 +104,7 @@ pub fn openai_to_responses(openai_resp: &Value, model: &str) -> Value {
                 "type": "output_text",
                 "text": content
             }],
-            "status": "completed"
+            "status": status
         }));
     }
 
@@ -86,7 +119,8 @@ pub fn openai_to_responses(openai_resp: &Value, model: &str) -> Value {
             "output_tokens": completion_tokens,
             "total_tokens": prompt_tokens + completion_tokens
         },
-        "status": "completed",
+        "status": status,
+        "incomplete_details": incomplete_reason.map(|reason| serde_json::json!({"reason": reason})),
         "finish_reason": finish_reason
     })
 }
