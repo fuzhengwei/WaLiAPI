@@ -694,6 +694,7 @@ fn write_codex(
     waliapi_url: &str,
     waliapi_key: &str,
     model: &str,
+    catalog_models: &[String],
 ) -> Result<(), String> {
     use toml_edit::DocumentMut;
 
@@ -716,6 +717,12 @@ fn write_codex(
     // Set model_provider and model at top level
     doc["model_provider"] = toml_edit::value("waliapi");
     doc["model"] = toml_edit::value(model);
+
+    // 新版 Codex 的 /model 选择器只显示模型目录条目；写本地目录并指向它。
+    // 必须是顶层键（第一个 TOML 表之前），toml_edit 对 root 的插入即顶层。
+    let catalog_path = crate::commands::codex_catalog::write_catalog(config_dir, catalog_models)?;
+    doc["model_catalog_json"] =
+        toml_edit::value(catalog_path.to_string_lossy().to_string());
 
     // Ensure [model_providers] table exists
     if doc.get("model_providers").is_none() {
@@ -754,6 +761,30 @@ fn write_codex(
 
     atomic_write(&config_path, doc.to_string().as_bytes())?;
     Ok(())
+}
+
+/// 查询 `api_key` 在网关上的可用模型（用于 Codex 模型目录生成）。
+/// 查询失败时返回空列表，调用方自行退化，绝不阻塞一键应用。
+async fn codex_gateway_models(state: &Arc<AppState>, api_key: &str) -> Vec<String> {
+    let repo = crate::db::repository::Repository::new(state.db.pool.clone());
+    let Ok(key) = repo.get_api_key_by_key(api_key).await else {
+        return Vec::new();
+    };
+    let Ok(channels) = repo
+        .get_enabled_channels_for_mode(
+            crate::core::route_plan::EndpointKind::ChatCompletions.as_str(),
+            false,
+            &crate::utils::time::now_iso(),
+        )
+        .await
+    else {
+        return Vec::new();
+    };
+    let Ok(accounts) = repo.list_active_auth_accounts().await else {
+        return Vec::new();
+    };
+    let flags = crate::core::feature_flags::read_feature_flags(&state.settings);
+    crate::server::handlers::collect_api_key_answer_models(&key, &channels, &accounts, &flags)
 }
 
 /// 检测 Codex auth.json 是否卡在 API Key 鉴权模式。
@@ -1447,7 +1478,19 @@ pub async fn apply_app_config_impl(
         "claude-code" => {
             write_claude_code_transactional(&config_dir, &waliapi_url, &api_key, &model)
         }
-        "codex" => write_codex(&config_dir, &waliapi_url, &api_key, &model),
+        "codex" => {
+            // 新版 Codex 的模型选择器只显示目录条目；按该 Key 在网关上的
+            // 可用模型生成目录文件。Key 查询失败时退化为仅所选模型，
+            // 保证一键应用永远可用。
+            let mut catalog_models = codex_gateway_models(state, api_key).await;
+            if !catalog_models.iter().any(|m| m == model) {
+                catalog_models.insert(0, model.to_string());
+            }
+            if catalog_models.is_empty() {
+                catalog_models.push(model.to_string());
+            }
+            write_codex(&config_dir, &waliapi_url, &api_key, &model, &catalog_models)
+        }
         "gemini-cli" => write_gemini_cli(&config_dir, &waliapi_url, &api_key, &model),
         "claude-desktop" => write_claude_desktop(&config_dir, &waliapi_url, &api_key, &model),
         "opencode" => write_opencode(&config_dir, &waliapi_url, &api_key, &model),
@@ -1691,6 +1734,50 @@ mod tests {
         let dir = temp_dir("none");
         let config = dir.join("config.toml");
         assert!(restore_config(&config).is_err());
+    }
+
+    #[test]
+    fn codex_apply_detect_restore_round_trip() {
+        let dir = temp_dir("codex-roundtrip");
+        let config = dir.join("config.toml");
+        let original = "model = \"gpt-5.2\"\n\n[features]\n";
+        fs::write(&config, original).unwrap();
+
+        // 首次应用：备份 → 写入新版 provider（experimental_bearer_token，无 requires_openai_auth）
+        backup_config(&config).unwrap();
+        let catalog_models = vec!["deepseek-flash".to_string(), "glm-5.3-flash".to_string()];
+        write_codex(&dir, "http://127.0.0.1:8777", "sk-waliapi-test", "deepseek-flash", &catalog_models)
+            .unwrap();
+        let applied = fs::read_to_string(&config).unwrap();
+        assert!(applied.contains("model_provider = \"waliapi\""));
+        assert!(applied.contains("model = \"deepseek-flash\""));
+        assert!(applied.contains("experimental_bearer_token = \"sk-waliapi-test\""));
+        assert!(applied.contains("wire_api = \"responses\""));
+        assert!(applied.contains("model_catalog_json"));
+        assert!(!applied.contains("requires_openai_auth"));
+        assert!(detect_applied(&config, "codex"));
+        // 模型目录文件已生成且含所选模型
+        let catalog: serde_json::Value = serde_json::from_str(
+            &fs::read_to_string(dir.join("waliapi-models.json")).unwrap(),
+        )
+        .unwrap();
+        let slugs: Vec<&str> = catalog["models"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|m| m["slug"].as_str().unwrap())
+            .collect();
+        assert_eq!(slugs, vec!["deepseek-flash", "glm-5.3-flash"]);
+
+        // 幂等重应用：`.waliapi-backup` 始终保留首次应用前的原始字节
+        let backup_before = fs::read(backup_path(&config)).unwrap();
+        backup_config(&config).unwrap();
+        assert_eq!(fs::read(backup_path(&config)).unwrap(), backup_before);
+
+        // 切回：恢复原文且备份被消费
+        restore_config(&config).unwrap();
+        assert_eq!(fs::read_to_string(&config).unwrap(), original);
+        assert!(!backup_path(&config).exists());
     }
 
     #[test]

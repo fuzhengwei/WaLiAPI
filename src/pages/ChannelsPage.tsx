@@ -11,6 +11,7 @@ import { MappingChips } from "../components/MappingChips";
 import { ChannelTabs } from "../components/layout/ChannelTabs";
 import { writeClipboard } from "../lib/runtime";
 import { buildChannelCurl } from "../lib/curl";
+import { useMouseListSort } from "../hooks/useMouseListSort";
 
 /** Key 启用/停用状态胶囊：主 Key 与额外 Keys 共用同一组件，保证样式永远一致。 */
 function KeyStatusPill({ enabled, loading, onToggle }: { enabled: boolean; loading: boolean; onToggle: () => void }) {
@@ -50,8 +51,6 @@ export function ChannelsPage() {
   const [deleting, setDeleting] = useState(false);
   const [loadError, setLoadError] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
-  const [draggedId, setDraggedId] = useState<string | null>(null);
-  const [dragOverId, setDragOverId] = useState<string | null>(null);
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [showKeyMap, setShowKeyMap] = useState<Record<string, boolean>>({});
   const [fullKeyMap, setFullKeyMap] = useState<Record<string, string>>({});
@@ -63,7 +62,6 @@ export function ChannelsPage() {
   const [copiedModel, setCopiedModel] = useState<string | null>(null);
   const [copiedCurl, setCopiedCurl] = useState<string | null>(null);
   const importMenuRef = useRef<HTMLDivElement>(null);
-  const dragCounter = useRef(0);
 
   const load = useCallback(() => {
     channelApi.getAll().then(setChannels).catch(() => {});
@@ -76,6 +74,21 @@ export function ChannelsPage() {
       .then(() => setLoadError(false))
       .catch(() => setLoadError(true));
   }, []);
+
+  // 拖拽排序：桌面端 Tauri dragDropEnabled:true 会拦截 HTML5 drag 事件，
+  // 故使用鼠标事件实现（useMouseListSort），桌面/浏览器两端均可用。
+  const handleReorder = useCallback(async (orderedIds: string[]) => {
+    const map = new Map(channels.map(c => [c.id, c]));
+    setChannels(orderedIds.map(id => map.get(id)!).filter(Boolean));
+    try {
+      await channelApi.reorder(orderedIds);
+    } catch (err) {
+      console.error("reorder failed:", err);
+      load(); // revert on failure
+    }
+  }, [channels, load]);
+  const channelSort = useMouseListSort(channels, true, handleReorder);
+  const { draggedId, dragOverId } = channelSort;
 
   useEffect(() => { load(); }, [load]);
 
@@ -297,45 +310,6 @@ export function ChannelsPage() {
     }
   };
 
-  // 拖拽排序
-  const handleDragStart = (e: React.DragEvent, id: string) => {
-    setDraggedId(id);
-    e.dataTransfer.effectAllowed = "move";
-    e.dataTransfer.setData("text/plain", id);
-  };
-
-  const handleDragEnd = () => {
-    setDraggedId(null);
-    setDragOverId(null);
-    dragCounter.current = 0;
-  };
-
-  const handleDragOver = (e: React.DragEvent, id: string) => {
-    e.preventDefault();
-    e.dataTransfer.dropEffect = "move";
-    if (id !== draggedId) setDragOverId(id);
-  };
-
-  const handleDrop = async (e: React.DragEvent, targetId: string) => {
-    e.preventDefault();
-    if (!draggedId || draggedId === targetId) return;
-    const fromIdx = channels.findIndex(c => c.id === draggedId);
-    const toIdx = channels.findIndex(c => c.id === targetId);
-    if (fromIdx === -1 || toIdx === -1) return;
-    const next = [...channels];
-    const [moved] = next.splice(fromIdx, 1);
-    next.splice(toIdx, 0, moved);
-    setChannels(next);
-    setDraggedId(null);
-    setDragOverId(null);
-    try {
-      await channelApi.reorder(next.map(c => c.id));
-    } catch (err) {
-      console.error("reorder failed:", err);
-      load(); // revert on failure
-    }
-  };
-
   return (
     <div className="page-shell space-y-6">
       <div className="page-header sticky top-0 z-30 -mx-7 -mt-7 mb-2 flex-col bg-white/90 px-7 pt-3 backdrop-blur-md">
@@ -422,11 +396,7 @@ export function ChannelsPage() {
             return (
               <div
                 key={ch.id}
-                draggable
-                onDragStart={(e) => handleDragStart(e, ch.id)}
-                onDragEnd={handleDragEnd}
-                onDragOver={(e) => handleDragOver(e, ch.id)}
-                onDrop={(e) => handleDrop(e, ch.id)}
+                data-sort-id={ch.id}
                 className={`group surface rounded-2xl p-4 transition-all ${
                   isDragging ? "opacity-40 scale-[0.98]" : ""
                 } ${
@@ -435,7 +405,11 @@ export function ChannelsPage() {
               >
                 <div className="flex items-center gap-3 cursor-pointer" onClick={() => setExpandedId(isExpanded ? null : ch.id)}>
                   {/* 拖拽手柄 */}
-                  <div className="flex cursor-grab items-center text-slate-300 transition-colors hover:text-slate-400 active:cursor-grabbing" onClick={e => e.stopPropagation()}>
+                  <div
+                    className="flex cursor-grab items-center text-slate-300 transition-colors hover:text-slate-400 active:cursor-grabbing"
+                    onMouseDown={(e) => channelSort.start(e, ch.id)}
+                    onClick={e => e.stopPropagation()}
+                  >
                     <GripVertical size={18} />
                   </div>
 

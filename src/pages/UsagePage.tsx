@@ -485,7 +485,7 @@ public class AnthropicTest {
   const activePlatform = platformTabs.find(t => t.id === activeTab)!;
 
   return (
-    <div className="page-shell space-y-6 max-w-6xl text-slate-900">
+    <div className="page-shell space-y-6 text-slate-900">
       {/* Toast */}
       {toastMsg && (
         <div className="fixed bottom-6 right-6 z-50 flex items-center gap-2 rounded-2xl bg-slate-900 px-4 py-2.5 text-sm font-medium text-white shadow-xl animate-[fadeInUp_0.2s_ease]">

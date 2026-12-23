@@ -868,3 +868,29 @@ fn chat_to_responses_stream_rejects_incomplete_finish() {
         .unwrap();
     assert!(truncated.finish().is_err());
 }
+
+#[test]
+fn chat_to_responses_stream_flushes_unterminated_final_records() {
+    let context = ConversionContext::new("chatcmpl_1", "oc/m", true);
+    let mut decoder = ChatToResponsesStreamDecoder::new(&context);
+    // Some upstreams close the connection after the last record without the
+    // trailing blank line: finish chunk + [DONE], both unterminated.  The
+    // decoder must flush them as complete records instead of failing with
+    // "Chat SSE ended mid-record".
+    let events = decoder
+        .feed(
+            b"data: {\"choices\":[{\"index\":0,\"delta\":{\"content\":\"ok\"}}]}\n\n",
+        )
+        .unwrap();
+    assert!(!events.is_empty());
+    let tail = decoder
+        .feed(
+            b"data: {\"choices\":[{\"index\":0,\"delta\":{},\"finish_reason\":\"stop\"}]}\ndata: [DONE]",
+        )
+        .unwrap();
+    let _ = tail;
+    let events = decoder.finish().unwrap();
+    let joined = events.concat();
+    assert!(joined.contains("event: response.completed"), "joined: {joined}");
+    assert_eq!(joined.matches("data: [DONE]").count(), 1);
+}

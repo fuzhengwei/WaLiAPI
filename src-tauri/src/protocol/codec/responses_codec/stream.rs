@@ -85,9 +85,12 @@ impl StreamDecoder for ResponsesMessagesStreamDecoder {
 /// ResponsesViaChat pump.  Emits `response.created`/`response.in_progress`
 /// once before the first converted record; forwards `codex.rate_limits`
 /// records verbatim; and at `finish()` synthesizes `response.completed` +
-/// `[DONE]` via `create_synthetic_completed_events`.  An upstream Chat stream
-/// that ends mid-record or without a terminal `finish_reason` fails closed so
-/// the gateway can fail over before committing the downstream response.
+/// `[DONE]` via `create_synthetic_completed_events`.  A truncated mid-record
+/// EOF (invalid JSON in the buffer) or a stream without a terminal
+/// `finish_reason` still fails closed so the gateway can fail over before
+/// committing the downstream response; a complete final record that merely
+/// omits the blank-line terminator (e.g. `data: [DONE]` then EOF) is flushed
+/// leniently instead of failing.
 pub struct ChatToResponsesStreamDecoder {
     pending: Vec<u8>,
     state: crate::protocol::responses::StreamState,
@@ -219,12 +222,55 @@ impl StreamDecoder for ChatToResponsesStreamDecoder {
     fn finish(&mut self) -> Result<Vec<String>, DecodeError> {
         let mut output = Vec::new();
         self.ensure_created(&mut output);
+        // 宽容收尾：部分上游在最后一条记录后省略结尾空行即关闭连接（例如
+        // `data: [DONE]` 后直接 EOF）。此时 pending 里是语法完整的记录，
+        // 只差分帧终止符。先尝试按完整记录处理；仅当解析失败（真正的
+        // mid-record 截断）时才 fail closed，保持故障换渠道语义不变。
         if !self.pending.is_empty() {
-            return Err(DecodeError::from(UnsupportedFeatures::single(
-                FeatureKind::UnknownEvent,
-                "/",
-                "Chat SSE ended mid-record",
-            )));
+            let pending = std::mem::take(&mut self.pending);
+            match self.record(&pending) {
+                Ok(events) => {
+                    output.extend(events);
+                }
+                Err(err) => {
+                    // 兜底：无终止符尾部含多条 `data:` 行时（OpenAI Chat SSE
+                    // 每条记录恒为单 data 行），逐行按独立记录宽容处理。
+                    let lines: Vec<&[u8]> = pending
+                        .split(|b| *b == b'\n')
+                        .filter(|l| l.starts_with(b"data:"))
+                        .collect();
+                    if lines.len() > 1 {
+                        let mut flushed = Vec::new();
+                        let mut ok = true;
+                        for line in lines {
+                            match self.record(line) {
+                                Ok(events) => flushed.extend(events),
+                                Err(_) => {
+                                    ok = false;
+                                    break;
+                                }
+                            }
+                        }
+                        if ok {
+                            output.extend(flushed);
+                        } else {
+                            return Err(DecodeError::from(
+                                UnsupportedFeatures::single(
+                                    FeatureKind::UnknownEvent,
+                                    "/",
+                                    format!("Chat SSE ended mid-record: {}", err.message),
+                                ),
+                            ));
+                        }
+                    } else {
+                        return Err(DecodeError::from(UnsupportedFeatures::single(
+                            FeatureKind::UnknownEvent,
+                            "/",
+                            format!("Chat SSE ended mid-record: {}", err.message),
+                        )));
+                    }
+                }
+            }
         }
         if !self.terminal_seen {
             return Err(DecodeError::from(UnsupportedFeatures::single(

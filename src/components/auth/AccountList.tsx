@@ -2,6 +2,7 @@ import { ChevronDown, Download, Edit3, Gauge, GripVertical, KeyRound, Loader2, P
 import { Fragment, useState } from "react";
 import type { ReactNode } from "react";
 import type { AuthAccount, AuthQuotaState, AuthQuotaWindow, AuthModelState } from "../../types";
+import { useMouseListSort } from "../../hooks/useMouseListSort";
 import { quotaDisplayState } from "./quotaDisplay";
 import { QuotaBlock } from "./QuotaBlock";
 import { MappingChips } from "../MappingChips";
@@ -160,39 +161,10 @@ function RowActions({ account, actions }: { account: AuthAccount; actions: Accou
 
 export function AccountList({ accounts, actionFor, onReorder }: { accounts: AuthAccount[]; actionFor: (account: AuthAccount) => AccountActions; onReorder?: (orderedIds: string[]) => void }) {
   const [expandedId, setExpandedId] = useState<string | null>(null);
-  const [draggedId, setDraggedId] = useState<string | null>(null);
-  const [dragOverId, setDragOverId] = useState<string | null>(null);
-
-  const handleDragStart = (e: React.DragEvent, id: string) => {
-    setDraggedId(id);
-    e.dataTransfer.effectAllowed = "move";
-    e.dataTransfer.setData("text/plain", id);
-  };
-
-  const handleDragEnd = () => {
-    setDraggedId(null);
-    setDragOverId(null);
-  };
-
-  const handleDragOver = (e: React.DragEvent, id: string) => {
-    e.preventDefault();
-    e.dataTransfer.dropEffect = "move";
-    if (id !== draggedId) setDragOverId(id);
-  };
-
-  const handleDrop = (e: React.DragEvent, targetId: string) => {
-    e.preventDefault();
-    if (!draggedId || draggedId === targetId || !onReorder) return;
-    const fromIdx = accounts.findIndex(a => a.id === draggedId);
-    const toIdx = accounts.findIndex(a => a.id === targetId);
-    if (fromIdx === -1 || toIdx === -1) return;
-    const next = [...accounts];
-    const [moved] = next.splice(fromIdx, 1);
-    next.splice(toIdx, 0, moved);
-    onReorder(next.map(a => a.id));
-    setDraggedId(null);
-    setDragOverId(null);
-  };
+  // 拖拽排序：桌面端 Tauri dragDropEnabled:true 会拦截 HTML5 drag 事件，
+  // 故使用鼠标事件实现（useMouseListSort），桌面/浏览器两端均可用。
+  const accountSort = useMouseListSort(accounts, !!onReorder, ids => onReorder?.(ids));
+  const { draggedId, dragOverId } = accountSort;
 
   return (
     <div className="space-y-3">
@@ -205,11 +177,7 @@ export function AccountList({ accounts, actionFor, onReorder }: { accounts: Auth
         return (
           <Fragment key={account.id}>
             <div
-              draggable={!!onReorder}
-              onDragStart={(e) => onReorder && handleDragStart(e, account.id)}
-              onDragEnd={handleDragEnd}
-              onDragOver={(e) => handleDragOver(e, account.id)}
-              onDrop={(e) => handleDrop(e, account.id)}
+              data-sort-id={account.id}
               onClick={() => setExpandedId(expanded ? null : account.id)}
               className={`group surface cursor-pointer rounded-2xl p-4 transition-all ${
                 isDragging ? "opacity-40 scale-[0.98]" : ""
@@ -220,7 +188,11 @@ export function AccountList({ accounts, actionFor, onReorder }: { accounts: Auth
               <div className="flex items-center gap-3">
                 {/* 拖拽手柄 */}
                 {onReorder && (
-                  <div className="flex cursor-grab items-center text-slate-300 transition-colors hover:text-slate-400 active:cursor-grabbing" onClick={e => e.stopPropagation()}>
+                  <div
+                    className="flex cursor-grab items-center text-slate-300 transition-colors hover:text-slate-400 active:cursor-grabbing"
+                    onMouseDown={(e) => accountSort.start(e, account.id)}
+                    onClick={e => e.stopPropagation()}
+                  >
                     <GripVertical size={18} />
                   </div>
                 )}
