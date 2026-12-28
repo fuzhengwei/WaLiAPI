@@ -437,6 +437,8 @@ WaLiAPI は**ローカル / イントラネット優先**で設計されてい�
 - 🎨 **ドラッグ並び替えをマウスイベント実装に変更**（@fuzhengwei）：Tauri デスクトップは HTML5 drag イベントをインターセプトし（`dragDropEnabled: true`）、チャネル / アカウント一覧の並び替えが無効化。新規 `useMouseListSort` フック（+82）で ChannelsPage / AccountList を移行し、デスクトップ / ブラウザ両方で動作
 - 🐛 **Tauri デスクトップで無効なネイティブ confirm/alert ダイアログを置換**（PR #170、@Vinist123）：Tauri WebView はネイティブ `window.confirm` / `alert` を表示せず、confirm は黙って true/false を返し alert は無反応 —— 破壊的操作の二重確認とエラー表示が機能していませんでした。13 ヶ所を修正：ChannelsPage（平文キーエクスポート確認）、SoftwarePage（インスタンス削除）、KnowledgeBasePage（8 ヶ所のインラインエラー表示）、SettingsPage、ApiKeysPage（+230 / -18）
 - 🐛 **Chat/Messages→Responses の function_call に id フィールドを補完**（PR #171、@Vinist123）：`fc_` 接頭辞付き id が欠落し OpenAI Responses 仕様に違反、厳格な上流（agnes など）が 400 `json_parse_error` で拒否。命名規則は `identity.rs` の `normalize_responses_input_items` に準拠（+22 / -4）
+- 🐛 **Grok CLI バージョン識別を 1.0.112 に更新**（PR #172、@cyd）：上流は Grok CLI ≥ 1.0.13 を要求するが、ハードコードされた `0.2.120` のため Grok Auth アカウントのリクエストがすべて失敗（ゲートウェイ 502）
+- 🐛 **Responses 非ストリーミング変換で思考内容を保持し切断状態を正確に報告**（PR #173、@cyd）：`reasoning_content` を `reasoning` 出力項目に変換（ストリーミング経路と同一形状）。`finish_reason` が length / content_filter の場合は `status=incomplete` と `incomplete_details` を返却。思考内容のみで本文が空でも message 項目を保持（+125 / -7、回帰テスト付き）
 - 🔧 バージョンを 0.4.6 に更新（package.json / Cargo.toml / tauri.conf.json / Cargo.lock）
 
 ### v0.4.5 (2026-10-22)

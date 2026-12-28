@@ -784,9 +784,14 @@ WaLiAPI 定位为**本地 / 内网优先**的 LLM 网关。公网部署前请先
 
 - 🐛 **Chat/Messages→Responses 的 function_call 补全 id 字段**：Chat 和 Messages 协议转为 Responses 时，function_call 输入项缺少 id 字段，不符合 OpenAI Responses 规范（id 必须带 `fc_` 前缀），导致 agnes 等严格校验的上游返回 400 `json_parse_error`；命名规则与 `identity.rs` 的 `normalize_responses_input_items` 保持一致（`call_xxx → fc_xxx`，其余直接加 `fc_` 前缀），legacy 编解码器此前已正确处理（+22 / -4）
 
+#### Grok 与 Responses 非流式修复（PR #172 #173，@cyd）
+
+- 🐛 **Grok CLI 版本标识升级到 1.0.112**（PR #172）：上游要求 Grok CLI 版本 ≥ 1.0.13，此前写死的 `0.2.120` 导致 Grok Auth 账号请求全部失败（网关返回 502）
+- 🐛 **Responses 非流式转换保留思考内容并如实上报截断状态**（PR #173）：`reasoning_content` 转为 `reasoning` 输出项（与流式路径同形）；`finish_reason` 为 length / content_filter 时返回 `status=incomplete` 与 `incomplete_details`；仅有思考内容、正文为空时仍保留 message 项（+125 / -7，含回归测试）
+
 #### 其他
 
-- 📝 **README 贡献者数据同步**：新增贡献者 Vinist123（PR #170 #171），更新小傅哥（380 commits）提交数与代码变更统计
+- 📝 **README 贡献者数据同步**：新增贡献者 Vinist123（PR #170 #171），更新小傅哥（380 commits）、cyd（4 commits，PR #172 #173）提交数与代码变更统计
 - 🔧 **版本号统一升级至 0.4.6**（package.json / Cargo.toml / tauri.conf.json / Cargo.lock）
 
 ### v0.4.5 (2026-10-22)
@@ -1719,7 +1724,7 @@ WaLiAPI 定位为**本地 / 内网优先**的 LLM 网关。公网部署前请先
 | 🔧 | **yuanqixun** | [@yuanqixun](https://github.com/yuanqixun) | 9 | `+2,745 / -665` | 审计日志存储与加载优化 · Codex 设备码登录 · Codex 剩余额度展示 · 手动刷新 Codex 额度 · 大响应 SSE 帧兼容修复 |
 | 🩹 | **wuchubuzai2018** | [@wuchubuzai2018](https://github.com/wuchubuzai2018) | 2 | `+129 / -9` | 低版本 WebKit 左侧菜单不显示修复（Tailwind v4 断点兼容，附 ADR）· Codex 订阅页表格操作按钮悬浮文案优化（PR #144）|
 | 🔧 | **Vinist123** | [@Vinist123](https://github.com/Vinist123) | 2 | `+252 / -22` | 替换 Tauri 桌面端失效的原生 confirm/alert 弹窗（13 处自绘二次确认与行内错误提示，PR #170）· Chat/Messages→Responses 的 function_call 补全 `fc_` 前缀 id，修复严格校验上游 400（PR #171，v0.4.6）|
-| 🐛 | **cyd** | [@cydmacro](https://github.com/cydmacro) | 2 | `+105 / -9` | Codex 工具调用参数一次性下发，修复部分客户端截断 · Codex Responses 请求 strip `prompt_cache_options` 兼容修复（PR #59）|
+| 🐛 | **cyd** | [@cydmacro](https://github.com/cydmacro) | 4 | `+232 / -18` | Codex 工具调用参数一次性下发，修复部分客户端截断 · Codex Responses 请求 strip `prompt_cache_options` 兼容修复（PR #59）· Grok CLI 版本标识升级到 1.0.112，修复上游拒绝请求（PR #172）· Responses 非流式转换保留思考内容并如实上报截断状态（PR #173，v0.4.6）|
 | 🔧 | **cham** | [@Cham1229](https://github.com/Cham1229) | 1 | `+444 / -111` | 自定义安全规则接入运行时安全扫描管道——规则加载·白名单短路·黑名单匹配·端到端集成测试（PR #64）|
 | 🐛 | **lianggq** | [@GQingL](https://github.com/GQingL) | 1 | `+91 / -9` | 日志日期筛选修复 · macOS 渠道删除按钮修复 |
 | 🐛 | **zjx** | [@Sadsunset3](https://github.com/Sadsunset3) | 8 | `+1,058 / -134` | Anthropic 容量错误提交前识别与跨协议故障切换 · sub2api 导入兼容与账号数刷新 · Claude Code 网关鉴权初始化 · Codex Auth 写入跨平台修复 · 账号操作后滚动位置保持 |

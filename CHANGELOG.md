@@ -16,9 +16,14 @@
 
 - 🐛 **Chat/Messages→Responses 的 function_call 补全 id 字段**：Chat 和 Messages 协议转为 Responses 时，function_call 输入项缺少 id 字段，不符合 OpenAI Responses 规范（id 必须带 `fc_` 前缀），导致 agnes 等严格校验的上游返回 400 `json_parse_error`；命名规则与 `identity.rs` 的 `normalize_responses_input_items` 保持一致（`call_xxx → fc_xxx`，其余直接加 `fc_` 前缀），legacy 编解码器此前已正确处理（+22 / -4）
 
+### Grok 与 Responses 非流式修复（PR #172 #173，@cyd）
+
+- 🐛 **Grok CLI 版本标识升级到 1.0.112**（PR #172）：上游要求 Grok CLI 版本 ≥ 1.0.13，此前写死的 `0.2.120` 导致 Grok Auth 账号请求全部失败（网关返回 502）
+- 🐛 **Responses 非流式转换保留思考内容并如实上报截断状态**（PR #173）：`reasoning_content` 转为 `reasoning` 输出项（与流式路径同形）；`finish_reason` 为 length / content_filter 时返回 `status=incomplete` 与 `incomplete_details`；仅有思考内容、正文为空时仍保留 message 项（+125 / -7，含回归测试）
+
 ### 其他
 
-- 📝 **README 贡献者数据同步**：新增贡献者 Vinist123（PR #170 #171），更新小傅哥（380 commits）提交数与代码变更统计
+- 📝 **README 贡献者数据同步**：新增贡献者 Vinist123（PR #170 #171），更新小傅哥（380 commits）、cyd（4 commits，PR #172 #173）提交数与代码变更统计
 - 🔧 **版本号统一升级至 0.4.6**（package.json / Cargo.toml / tauri.conf.json / Cargo.lock）
 
 ## v0.4.5 (2026-10-22)
