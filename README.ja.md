@@ -9,7 +9,7 @@
 **OpenAI、Claude、DeepSeek、Gemini などの上流モデルを、ひとつのローカルゲートウェイに統合。**<br>
 **ひとつのキー、ひとつのプロトコル、完全な監査ログで、Claude Code・Codex CLI・Gemini CLI・WaLiCode などの AI コーディングツールに接続。**
 
-[![Version](https://img.shields.io/badge/version-0.4.5-blue.svg)](./src-tauri/tauri.conf.json)
+[![Version](https://img.shields.io/badge/version-0.4.6-blue.svg)](./src-tauri/tauri.conf.json)
 [![License](https://img.shields.io/badge/license-MIT-green.svg)](./LICENSE)
 [![Platform](https://img.shields.io/badge/platform-macOS%20%7C%20Windows%20%7C%20Linux-lightgrey.svg)](#はじめに)
 [![Built with Tauri](https://img.shields.io/badge/built%20with-Tauri%202-orange.svg)](https://tauri.app)
@@ -429,6 +429,15 @@ WaLiAPI は**ローカル / イントラネット優先**で設計されてい�
 ## 📌 バージョン履歴
 
 完全なリリース履歴（中国語）は[メイン README](README.md#-版本历史) を参照してください。最新リリース：
+
+### v0.4.6 (2026-12-28)
+
+- ✨ **Codex ワンクリック適用でローカルモデルカタログを書き込み**（@fuzhengwei）：新版 Codex（≥0.159）の `/model` セレクターはカタログ内のエントリのみを表示し、カタログに無いカスタム provider のモデルは永遠に表示されません。適用時に当該 API Key がゲートウェイ上で利用可能なモデルからローカルカタログ `<config_dir>/waliapi-models.json` を生成し、`config.toml` 顶层に `model_catalog_json` を書き込みます（エントリ必須フィールドは `codex debug models` で Codex 0.180 対応を検証済み）。切戻し時は `.waliapi-backup` と共に消えるため公式チャネルに影響しません。ゲートウェイ照会に失敗した場合は選択モデルのみに縮退し、ワンクリック適用は常に機能します（新規 `commands/codex_catalog.rs`、+259、回帰テスト付き）
+- 🐛 **Chat→Responses ストリーミングの宽容な末尾処理**（@fuzhengwei）：一部の上流は最終レコード後に終端空行を省略して接続を切断します（例：`data: [DONE]` の直後 EOF）。従来はこれを「mid-record 切断」として fail closed し、フェイルオーバーできませんでした。文法的に完全な末尾レコードは宽容に flush し、真の mid-record 切断のみ fail closed を維持してフェイルオーバー意味論を保持
+- 🎨 **ドラッグ並び替えをマウスイベント実装に変更**（@fuzhengwei）：Tauri デスクトップは HTML5 drag イベントをインターセプトし（`dragDropEnabled: true`）、チャネル / アカウント一覧の並び替えが無効化。新規 `useMouseListSort` フック（+82）で ChannelsPage / AccountList を移行し、デスクトップ / ブラウザ両方で動作
+- 🐛 **Tauri デスクトップで無効なネイティブ confirm/alert ダイアログを置換**（PR #170、@Vinist123）：Tauri WebView はネイティブ `window.confirm` / `alert` を表示せず、confirm は黙って true/false を返し alert は無反応 —— 破壊的操作の二重確認とエラー表示が機能していませんでした。13 ヶ所を修正：ChannelsPage（平文キーエクスポート確認）、SoftwarePage（インスタンス削除）、KnowledgeBasePage（8 ヶ所のインラインエラー表示）、SettingsPage、ApiKeysPage（+230 / -18）
+- 🐛 **Chat/Messages→Responses の function_call に id フィールドを補完**（PR #171、@Vinist123）：`fc_` 接頭辞付き id が欠落し OpenAI Responses 仕様に違反、厳格な上流（agnes など）が 400 `json_parse_error` で拒否。命名規則は `identity.rs` の `normalize_responses_input_items` に準拠（+22 / -4）
+- 🔧 バージョンを 0.4.6 に更新（package.json / Cargo.toml / tauri.conf.json / Cargo.lock）
 
 ### v0.4.5 (2026-10-22)
 

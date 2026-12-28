@@ -9,7 +9,7 @@
 **Unify OpenAI, Claude, DeepSeek, Gemini and more behind one local gateway.**<br>
 **One key, one protocol, one complete audit log — for Claude Code, Codex CLI, Gemini CLI, WaLiCode and any AI coding tool.**
 
-[![Version](https://img.shields.io/badge/version-0.4.5-blue.svg)](./src-tauri/tauri.conf.json)
+[![Version](https://img.shields.io/badge/version-0.4.6-blue.svg)](./src-tauri/tauri.conf.json)
 [![License](https://img.shields.io/badge/license-MIT-green.svg)](./LICENSE)
 [![Platform](https://img.shields.io/badge/platform-macOS%20%7C%20Windows%20%7C%20Linux-lightgrey.svg)](#getting-started)
 [![Built with Tauri](https://img.shields.io/badge/built%20with-Tauri%202-orange.svg)](https://tauri.app)
@@ -467,6 +467,15 @@ WaLiAPI is designed **local / intranet first**. Read this section before deployi
 ## 📌 Version History
 
 The full release history (in Chinese) is maintained in the [main README](README.md#-版本历史). Latest release:
+
+### v0.4.6 (2026-12-28)
+
+- ✨ **Codex one-click apply writes a local model catalog** (@fuzhengwei): new Codex (≥0.159) `/model` picker only shows catalog entries — custom-provider models never appear unless cataloged. On apply, a local catalog file `<config_dir>/waliapi-models.json` is generated from the models available to the API Key on the gateway, and `model_catalog_json` is written at the top level of `config.toml` (entry fields verified against the Codex 0.180 required set via `codex debug models`); the key disappears with `.waliapi-backup` when switching back, leaving the official channel untouched. Falls back to the selected model only if the gateway query fails (new `commands/codex_catalog.rs`, +259, with regression tests)
+- 🐛 **Lenient stream tail for Chat→Responses** (@fuzhengwei): some upstreams close the connection right after the final record without the trailing blank line (e.g. `data: [DONE]` then EOF) — previously this failed closed as "mid-record truncation"; now syntactically complete tail records are flushed leniently, while true mid-record truncation still fails closed to preserve failover semantics
+- 🎨 **Drag-and-drop sorting reworked with mouse events** (@fuzhengwei): Tauri desktop intercepts HTML5 drag events (`dragDropEnabled: true`), breaking list reordering; a new `useMouseListSort` hook (mouse-event based) is adopted by ChannelsPage / AccountList, working on both desktop and browser
+- 🐛 **Replace broken native confirm/alert dialogs on Tauri desktop** (PR #170, @Vinist123): Tauri WebView never shows native `window.confirm` / `alert` — confirm silently returns true/false, alert does nothing. 13 call sites fixed across ChannelsPage (plaintext key export confirmation), SoftwarePage (instance deletion), KnowledgeBasePage (8 inline error banners), SettingsPage and ApiKeysPage (+230 / -18)
+- 🐛 **Fill in the id field for function_call on Chat/Messages→Responses** (PR #171, @Vinist123): the missing `fc_`-prefixed id violated the OpenAI Responses spec and made strict upstreams (e.g. agnes) reject with 400 `json_parse_error`; naming follows `normalize_responses_input_items` in `identity.rs` (+22 / -4)
+- 🔧 Version bumped to 0.4.6 (package.json / Cargo.toml / tauri.conf.json / Cargo.lock)
 
 ### v0.4.5 (2026-10-22)
 

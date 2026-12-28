@@ -1,5 +1,26 @@
 # Changelog
 
+## v0.4.6 (2026-12-28)
+
+### Codex 模型目录与兼容优化（@fuzhengwei）
+
+- ✨ **Codex 一键应用写本地模型目录**：新版 Codex（≥0.159）的 `/model` 选择器只显示模型目录条目，自定义 provider 的模型不在目录里永远不会出现在选择器中。一键应用时按该 API Key 在网关上的可用模型生成本地目录文件 `<config_dir>/waliapi-models.json`，并在 `config.toml` 顶层写入 `model_catalog_json` 指向它（目录条目字段经 `codex debug models` 迭代验证补齐 Codex 0.180 必填集合——`shell_type` / `support_verbosity` / `truncation_policy.limit` / `base_instructions`）；切回原账号时该键随 `.waliapi-backup` 一并消失，不影响官方通道。Key 查询失败时退化为仅所选模型，保证一键应用永远可用（新增 `commands/codex_catalog.rs`，+259，含回归测试）
+- 🐛 **Chat→Responses 流式宽容收尾**：部分上游在最后一条记录后省略结尾空行即关闭连接（例如 `data: [DONE]` 后直接 EOF），此前统一按「mid-record 截断」fail closed 导致整条流被判定失败、无法故障换渠道；现对语法完整的尾部记录宽容 flush（尾部含多条 `data:` 行时逐行按独立记录处理），真正的 mid-record 截断仍 fail closed，故障换渠道语义不变（新增 26 行回归测试）
+- 🎨 **拖拽排序改鼠标事件实现**：桌面端 Tauri `dragDropEnabled: true` 会拦截 HTML5 drag 事件，渠道列表与 Auth 账号列表的拖拽排序在桌面端失效；新增 `useMouseListSort` 钩子（+82）以鼠标事件实现排序，ChannelsPage / AccountList 迁移接入，桌面 / 浏览器两端均可用；用量页同步去除 `max-w-6xl` 宽度限制
+
+### UI 弹窗修复（PR #170，@Vinist123）
+
+- 🐛 **替换 Tauri 桌面端失效的原生 confirm/alert 弹窗（13 处）**：Tauri WebView（macOS WKWebView / Windows WebView2）不弹原生 `window.confirm` / `alert`——confirm 直接返回 true 放行或返回 false 取消，alert 完全无反应，导致破坏性操作缺少二次确认、操作失败无任何反馈。修复范围：ChannelsPage 导出明文密钥改为自绘二次确认弹窗、SoftwarePage 删除软件实例二次确认弹窗、KnowledgeBasePage（8 处）构建/删除索引、上传/删除/重索引文档、删除来源、保存设置等失败提示改为行内 error 提示条、SettingsPage 清空缓存结果复用 message 提示条、ApiKeysPage 删除失败行内提示（+230 / -18）
+
+### 协议转换（PR #171，@Vinist123）
+
+- 🐛 **Chat/Messages→Responses 的 function_call 补全 id 字段**：Chat 和 Messages 协议转为 Responses 时，function_call 输入项缺少 id 字段，不符合 OpenAI Responses 规范（id 必须带 `fc_` 前缀），导致 agnes 等严格校验的上游返回 400 `json_parse_error`；命名规则与 `identity.rs` 的 `normalize_responses_input_items` 保持一致（`call_xxx → fc_xxx`，其余直接加 `fc_` 前缀），legacy 编解码器此前已正确处理（+22 / -4）
+
+### 其他
+
+- 📝 **README 贡献者数据同步**：新增贡献者 Vinist123（PR #170 #171），更新小傅哥（380 commits）提交数与代码变更统计
+- 🔧 **版本号统一升级至 0.4.6**（package.json / Cargo.toml / tauri.conf.json / Cargo.lock）
+
 ## v0.4.5 (2026-10-22)
 
 ### 免费渠道对接（@fuzhengwei）

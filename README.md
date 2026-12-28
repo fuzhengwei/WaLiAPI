@@ -9,7 +9,7 @@
 **把 OpenAI、Claude、DeepSeek、Gemini 等上游模型供应商统一为一个本地网关，**<br>
 **用一套密钥、一套协议、一份完整审计日志，接入 Claude Code、Codex CLI、Gemini CLI、WaLiCode 等 AI 编程工具。**
 
-[![Version](https://img.shields.io/badge/version-0.4.5-blue.svg)](./src-tauri/tauri.conf.json)
+[![Version](https://img.shields.io/badge/version-0.4.6-blue.svg)](./src-tauri/tauri.conf.json)
 [![License](https://img.shields.io/badge/license-MIT-green.svg)](./LICENSE)
 [![Platform](https://img.shields.io/badge/platform-macOS%20%7C%20Windows%20%7C%20Linux-lightgrey.svg)](#-快速开始)
 [![Built with Tauri](https://img.shields.io/badge/built%20with-Tauri%202-orange.svg)](https://tauri.app)
@@ -767,6 +767,27 @@ WaLiAPI 定位为**本地 / 内网优先**的 LLM 网关。公网部署前请先
 ---
 
 ## 📌 版本历史
+
+### v0.4.6 (2026-12-28)
+
+#### Codex 模型目录与兼容优化（@fuzhengwei）
+
+- ✨ **Codex 一键应用写本地模型目录**：新版 Codex（≥0.159）的 `/model` 选择器只显示模型目录条目，自定义 provider 的模型不在目录里永远不会出现在选择器中。一键应用时按该 API Key 在网关上的可用模型生成本地目录文件 `<config_dir>/waliapi-models.json`，并在 `config.toml` 顶层写入 `model_catalog_json` 指向它（目录条目字段经 `codex debug models` 迭代验证补齐 Codex 0.180 必填集合——`shell_type` / `support_verbosity` / `truncation_policy.limit` / `base_instructions`）；切回原账号时该键随 `.waliapi-backup` 一并消失，不影响官方通道。Key 查询失败时退化为仅所选模型，保证一键应用永远可用（新增 `commands/codex_catalog.rs`，+259，含回归测试）
+- 🐛 **Chat→Responses 流式宽容收尾**：部分上游在最后一条记录后省略结尾空行即关闭连接（例如 `data: [DONE]` 后直接 EOF），此前统一按「mid-record 截断」fail closed 导致整条流被判定失败、无法故障换渠道；现对语法完整的尾部记录宽容 flush（尾部含多条 `data:` 行时逐行按独立记录处理），真正的 mid-record 截断仍 fail closed，故障换渠道语义不变（新增回归测试）
+- 🎨 **拖拽排序改鼠标事件实现**：桌面端 Tauri `dragDropEnabled: true` 会拦截 HTML5 drag 事件，渠道列表与 Auth 账号列表的拖拽排序在桌面端失效；新增 `useMouseListSort` 钩子（+82）以鼠标事件实现排序，ChannelsPage / AccountList 迁移接入，桌面 / 浏览器两端均可用；用量页同步去除 `max-w-6xl` 宽度限制
+
+#### UI 弹窗修复（PR #170，@Vinist123）
+
+- 🐛 **替换 Tauri 桌面端失效的原生 confirm/alert 弹窗（13 处）**：Tauri WebView（macOS WKWebView / Windows WebView2）不弹原生 `window.confirm` / `alert`——confirm 直接返回 true 放行或返回 false 取消，alert 完全无反应，导致破坏性操作缺少二次确认、操作失败无任何反馈。修复范围：ChannelsPage 导出明文密钥改为自绘二次确认弹窗、SoftwarePage 删除软件实例二次确认弹窗、KnowledgeBasePage（8 处）构建/删除索引、上传/删除/重索引文档、删除来源、保存设置等失败提示改为行内 error 提示条、SettingsPage 清空缓存结果复用 message 提示条、ApiKeysPage 删除失败行内提示（+230 / -18）
+
+#### 协议转换（PR #171，@Vinist123）
+
+- 🐛 **Chat/Messages→Responses 的 function_call 补全 id 字段**：Chat 和 Messages 协议转为 Responses 时，function_call 输入项缺少 id 字段，不符合 OpenAI Responses 规范（id 必须带 `fc_` 前缀），导致 agnes 等严格校验的上游返回 400 `json_parse_error`；命名规则与 `identity.rs` 的 `normalize_responses_input_items` 保持一致（`call_xxx → fc_xxx`，其余直接加 `fc_` 前缀），legacy 编解码器此前已正确处理（+22 / -4）
+
+#### 其他
+
+- 📝 **README 贡献者数据同步**：新增贡献者 Vinist123（PR #170 #171），更新小傅哥（380 commits）提交数与代码变更统计
+- 🔧 **版本号统一升级至 0.4.6**（package.json / Cargo.toml / tauri.conf.json / Cargo.lock）
 
 ### v0.4.5 (2026-10-22)
 
@@ -1686,7 +1707,7 @@ WaLiAPI 定位为**本地 / 内网优先**的 LLM 网关。公网部署前请先
 
 | | 贡献者 | GitHub | 提交 | 代码变更 | 主要贡献 |
 |:---:|:---|:---|:---:|:---|:---|
-| 🏆 | **小傅哥** | [@fuzhengwei](https://github.com/fuzhengwei) | 373 | `+86,896 / -9,369` | 项目创建者 · 核心架构 · 多渠道网关 · 协议转换 · 安全审计 · 知识库引擎 · Wiki 知识引擎 · MCP Server · Codex 账号切换 · API Key 独立启停与负载均衡增强 · WorkBuddy 对接与 Windows 升级启动修复（v0.4.1） · Qoder Auth 渠道与协议编解码 · 可观测性增强与仪表盘路由地图/Token 热力图 · API 日志客户端识别 · README 多语言化与 30 秒架构图（v0.4.2） · MCP 能力域升级为软件对接 Link 与 OpenAPI 一键导入、CLI-Hub 集成、Qoder 流式修复（v0.4.3） · 推理档位下拉组件统一（v0.4.4） · 免费渠道对接：OpenCode 车道 / Kilo 池免 Key 内置种子、免费车道执行器、11 家免费层预设（Groq / Cerebras / Mistral / NIM / OpenRouter / GitHub Models / Hugging Face / SambaNova / Cohere / ModelScope / 硅基流动）、免费模型同步过滤与 Google / 智谱免费层标注（v0.4.5） |
+| 🏆 | **小傅哥** | [@fuzhengwei](https://github.com/fuzhengwei) | 380 | `+92,418 / -9,580` | 项目创建者 · 核心架构 · 多渠道网关 · 协议转换 · 安全审计 · 知识库引擎 · Wiki 知识引擎 · MCP Server · Codex 账号切换 · API Key 独立启停与负载均衡增强 · WorkBuddy 对接与 Windows 升级启动修复（v0.4.1） · Qoder Auth 渠道与协议编解码 · 可观测性增强与仪表盘路由地图/Token 热力图 · API 日志客户端识别 · README 多语言化与 30 秒架构图（v0.4.2） · MCP 能力域升级为软件对接 Link 与 OpenAPI 一键导入、CLI-Hub 集成、Qoder 流式修复（v0.4.3） · 推理档位下拉组件统一（v0.4.4） · 免费渠道对接：OpenCode 车道 / Kilo 池免 Key 内置种子、免费车道执行器、11 家免费层预设（Groq / Cerebras / Mistral / NIM / OpenRouter / GitHub Models / Hugging Face / SambaNova / Cohere / ModelScope / 硅基流动）、免费模型同步过滤与 Google / 智谱免费层标注（v0.4.5） · Codex 一键应用写本地模型目录（model_catalog_json）、Chat→Responses 流式宽容收尾、拖拽排序改鼠标事件实现（v0.4.6） |
 | ⚡ | **xian** | [@zsxink](https://github.com/zsxink) | 140 | `+97,192 / -24,477` | Anthropic Messages 协议兼容 · 渠道协议重构（T01-T14）· codec 加固 · SSRF 防护 · SSE 帧重组 · models 接口 · Kimi Code Auth · protocol 模块结构化重构 · Auth 多格式导入 |
 | 🛠 | **chyuan** | [@chyuan-cuihongyuan](https://github.com/chyuan-cuihongyuan) | 56 | `+11,881 / -1,729` | 统一上游重试判定决策函数与真值表测试 · 渠道健康探测与候选排序 · 语义缓存 · 流式内容持久化与断线续传 · X-Request-Id / OTLP 可观测性 · 知识库增量索引、查询改写与混合检索 · 配额强化 · 401/403 下游脱敏 · StepFun 渠道预设接入（PR #127） |
 | 🚀 | **GululuCopa** | [@GululuCopa](https://github.com/GululuCopa) | 24 | `+13,087 / -475` | Grok OAuth 登录（PR #122）· Antigravity OAuth Gemini 登录（PR #121）与 v0.3.6 修复（PR #128）· Grok 与 Antigravity namespace 工具兼容修复 · 网关客户端适配（流式出站无总超时、Grok 工具白名单与加密推理约束对齐、采样字段兼容、OpenCode/OpenClaw/Hermes 配置生成修正，PR #135）· codec 响应格式与防护修复（response_format 映射、safeguards fail-open、Gemini JSON Schema / Gemini 3 工具签名兼容、function_call fc_ 前缀修复，PR #136） |
@@ -1697,6 +1718,7 @@ WaLiAPI 定位为**本地 / 内网优先**的 LLM 网关。公网部署前请先
 | 🐛 | **Jason** | [@freakojc](https://github.com/freakojc) | 26 | `+10,633 / -1,008` | 新增「简要」日志级别，请求消息列表只留最新 3 条（PR #119）· 日志统计覆盖索引优化 · 探测日志降噪与恢复状态就地更新 · 流式日志 499 误记修复 + Token 用量恢复 · 仪表盘 cached_tokens 聚合覆盖索引消除 2 秒加载 · 流式 pre-commit 阶段多 Key failover（PR #150）· 用量统计持久化与审计日志解耦、多条件组合清理、服务可用率健康口径、Token 趋势堆叠柱状图（PR #154）· 清理弹窗渠道日志 tab 与成功率公式修正、首页与弹窗 UI 优化（PR #155）· Wiki PDF 摄入全链路修复、API Key 知识访问授权、RAG/Wiki 体验优化与摄入进度修复（PR #159，v0.4.2）· Wiki 项目导出/导入 zip 备份恢复（PR #163）· ask_wiki 全链路修复（中文标点切片 panic、图片 URL 嵌套、审计档位归因等，PR #164，v0.4.4）· Wiki 程序化重建（索引 + LLM 语义归组 + log 一致性回溯）与页面 tab 体验增强（PR #166，v0.4.5） |
 | 🔧 | **yuanqixun** | [@yuanqixun](https://github.com/yuanqixun) | 9 | `+2,745 / -665` | 审计日志存储与加载优化 · Codex 设备码登录 · Codex 剩余额度展示 · 手动刷新 Codex 额度 · 大响应 SSE 帧兼容修复 |
 | 🩹 | **wuchubuzai2018** | [@wuchubuzai2018](https://github.com/wuchubuzai2018) | 2 | `+129 / -9` | 低版本 WebKit 左侧菜单不显示修复（Tailwind v4 断点兼容，附 ADR）· Codex 订阅页表格操作按钮悬浮文案优化（PR #144）|
+| 🔧 | **Vinist123** | [@Vinist123](https://github.com/Vinist123) | 2 | `+252 / -22` | 替换 Tauri 桌面端失效的原生 confirm/alert 弹窗（13 处自绘二次确认与行内错误提示，PR #170）· Chat/Messages→Responses 的 function_call 补全 `fc_` 前缀 id，修复严格校验上游 400（PR #171，v0.4.6）|
 | 🐛 | **cyd** | [@cydmacro](https://github.com/cydmacro) | 2 | `+105 / -9` | Codex 工具调用参数一次性下发，修复部分客户端截断 · Codex Responses 请求 strip `prompt_cache_options` 兼容修复（PR #59）|
 | 🔧 | **cham** | [@Cham1229](https://github.com/Cham1229) | 1 | `+444 / -111` | 自定义安全规则接入运行时安全扫描管道——规则加载·白名单短路·黑名单匹配·端到端集成测试（PR #64）|
 | 🐛 | **lianggq** | [@GQingL](https://github.com/GQingL) | 1 | `+91 / -9` | 日志日期筛选修复 · macOS 渠道删除按钮修复 |
