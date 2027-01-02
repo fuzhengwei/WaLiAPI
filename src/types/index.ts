@@ -667,6 +667,7 @@ export type ChannelProvider =
   | "huggingface"
   | "sambanova"
   | "cohere"
+  | "aiapi_network"
   | "anthropic"
   | "ollama"
   | "custom";

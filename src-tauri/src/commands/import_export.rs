@@ -558,6 +558,7 @@ fn is_known_provider(s: &str) -> bool {
             | "doubao_coding_plan"
             | "moonshot"
             | "stepfun"
+            | "aiapi_network"
             | "anthropic"
             | "ollama"
             | "custom"
@@ -1247,6 +1248,7 @@ mod tests {
     #[test]
     fn known_provider_whitelist_accepts_stepfun() {
         assert!(is_known_provider("stepfun"));
+        assert!(is_known_provider("aiapi_network"));
     }
 
     /// v1 channel -> export (identity inferred, revision 0) -> import -> DB.

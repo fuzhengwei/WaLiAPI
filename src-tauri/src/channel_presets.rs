@@ -86,6 +86,9 @@ pub enum ChannelProvider {
     /// Cohere Trial Key（每月 1000 次评估调用）。
     #[serde(rename = "cohere")]
     Cohere,
+    /// AI API（aiapi.network，OpenAI 兼容聚合网关，预付费）。
+    #[serde(rename = "aiapi_network")]
+    AiapiNetwork,
     Anthropic,
     Ollama,
     Custom,
@@ -116,6 +119,7 @@ impl ChannelProvider {
             ChannelProvider::HuggingFace => "huggingface",
             ChannelProvider::SambaNova => "sambanova",
             ChannelProvider::Cohere => "cohere",
+            ChannelProvider::AiapiNetwork => "aiapi_network",
             ChannelProvider::Anthropic => "anthropic",
             ChannelProvider::Ollama => "ollama",
             ChannelProvider::Custom => "custom",
@@ -294,6 +298,7 @@ const SRC_SILICONFLOW: &str = "https://siliconflow.cn/pricing";
 const SRC_HUGGINGFACE: &str = "https://huggingface.co/docs/inference-providers/index";
 const SRC_SAMBANOVA: &str = "https://docs.sambanova.ai/docs/en/models";
 const SRC_COHERE: &str = "https://docs.cohere.com/docs/models";
+const SRC_AIAPI_NETWORK: &str = "https://aiapi.network/models";
 
 /// 构建一个 preset 的便捷函数。
 #[allow(clippy::too_many_arguments)]
@@ -890,6 +895,27 @@ fn openai_presets() -> Vec<ChannelPreset> {
         .signup("https://dashboard.cohere.com/api-keys"),
         preset(
             ChannelProtocol::OpenAI,
+            ChannelProvider::AiapiNetwork,
+            "AI API (aiapi.network)",
+            RegionGroup::International,
+            "AI API (aiapi.network) 聚合网关：预付费，OpenAI 兼容接口调用多家厂商模型。在 https://aiapi.network/keys 创建 API Key。",
+            "aiapi_network",
+            "https://api.aiapi.network/v1",
+            "https://api.aiapi.network/v1",
+            "openai",
+            vec![NativeEndpoint::ChatCompletions],
+            vec![NativeEndpoint::ChatCompletions],
+            AuthScheme::Bearer,
+            vec![
+                model("glm-5.3-flash", "2027-01-02", SRC_AIAPI_NETWORK),
+                model("glm-5.4", "2027-01-02", SRC_AIAPI_NETWORK),
+                model("gpt-6.1-terra", "2027-01-02", SRC_AIAPI_NETWORK),
+            ],
+            ModelEnumStrategy::StaticPlusSync,
+            EndpointTestStrategy::ProbeFirstModel,
+        ),
+        preset(
+            ChannelProtocol::OpenAI,
             ChannelProvider::Ollama,
             "Ollama（本地）",
             RegionGroup::Local,
@@ -1352,6 +1378,40 @@ mod tests {
         dates.into_iter().next().unwrap()
     }
 
+    /// AI API (aiapi.network) 预设契约：URL/鉴权/端点/策略/模型建议逐项锁定。
+    #[test]
+    fn aiapi_network_openai_preset_contract() {
+        let p = presets_for_protocol(ChannelProtocol::OpenAI)
+            .into_iter()
+            .find(|p| p.provider == ChannelProvider::AiapiNetwork)
+            .expect("openai aiapi_network preset");
+        assert_eq!(p.id, "openai:aiapi_network");
+        assert_eq!(p.region, RegionGroup::International);
+        assert_eq!(p.native_base_url, "https://api.aiapi.network/v1");
+        assert_eq!(p.legacy_base_url, "https://api.aiapi.network/v1");
+        assert_eq!(p.legacy_type, "openai");
+        assert_eq!(p.native_endpoints, vec![NativeEndpoint::ChatCompletions]);
+        assert_eq!(
+            p.default_checked_endpoints,
+            vec![NativeEndpoint::ChatCompletions]
+        );
+        assert_eq!(p.auth_scheme, AuthScheme::Bearer);
+        assert_eq!(p.model_enum_strategy, ModelEnumStrategy::StaticPlusSync);
+        assert_eq!(p.icon_key, "aiapi_network");
+        assert!(p.key_signup_url.is_none());
+        assert_eq!(p.provider.as_str(), "aiapi_network");
+        assert_eq!(
+            serde_json::to_string(&p.provider).unwrap(),
+            "\"aiapi_network\"".to_string()
+        );
+        let ids: Vec<&str> = p.model_suggestions.iter().map(|m| m.id.as_str()).collect();
+        assert_eq!(ids, vec!["glm-5.3-flash", "glm-5.4", "gpt-6.1-terra"]);
+        assert!(p
+            .model_suggestions
+            .iter()
+            .all(|m| m.source_url == SRC_AIAPI_NETWORK));
+    }
+
     /// 第二批免费层预设的批量契约：URL/鉴权/端点/策略/signup 逐项锁定。
     #[test]
     fn batch2_free_tier_openai_preset_contracts() {
@@ -1470,6 +1530,7 @@ mod tests {
                 ChannelProvider::SambaNova,
                 ChannelProvider::HuggingFace,
                 ChannelProvider::Cohere,
+                ChannelProvider::AiapiNetwork,
                 ChannelProvider::DeepSeek,
                 ChannelProvider::Qwen,
                 ChannelProvider::Zhipu,
